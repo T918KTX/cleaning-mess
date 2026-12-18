@@ -51,6 +51,24 @@ body.nopack nav#m-bar { display: none; }
 #m-toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9; max-width: 92vw;
   background: #111827; color: #fff; border-radius: 10px; padding: 10px 14px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 #m-toast.on { opacity: .95; }
+#m-tabs { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 4; display: flex; background: #fff; border-bottom: 1px solid #e5e7eb; }
+#m-tabs button { flex: 1; border: 0; background: transparent; padding: 10px 4px; font-size: 14px; color: #6b7280; border-bottom: 3px solid transparent; min-height: 44px; }
+#m-tabs button.on { color: #dc0032; border-bottom-color: #dc0032; font-weight: 600; }
+#m-tabs span:empty { display: none; }
+#m-tabs span { font-size: 12px; background: #e5e7eb; color: #374151; border-radius: 999px; padding: 0 6px; }
+body.nopack #m-tabs { display: none; }
+body:not(.t-todo) nav#m-bar { display: none; }
+body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
+.pk .note { margin-top: 6px; font-size: 14px; background: #fef3c7; color: #78350f; border-radius: 8px; padding: 6px 8px; white-space: pre-wrap; }
+.pk .note.none { background: #f3f4f6; color: #9ca3af; }
+.row2 { display: flex; gap: 8px; margin-top: 10px; }
+.row2 button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid #d1d5db; background: #f9fafb; font-weight: 600; color: #1f2937; }
+.ex .big { display: block; width: 100%; min-height: 52px; margin-top: 10px; }
+.ex .sec { background: #fff; color: #1f2937; border: 1px solid #d1d5db; border-radius: 10px; padding: 12px 20px; font-weight: 600; }
+.ex table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.ex td { padding: 5px 0; border-bottom: 1px solid #f3f4f6; }
+.ex td:last-child { text-align: right; font-weight: 700; }
+.ex p.n { font-size: 13px; color: #6b7280; margin: 8px 0 0; }
 
 </style>
 </head>
@@ -59,6 +77,11 @@ body.nopack nav#m-bar { display: none; }
   <div class="ttl">🧹 Cleaning <span>mess</span></div>
   <button id="m-open" onclick="GM.pick()">📂</button>
 </header>
+<div id="m-tabs">
+  <button data-t="todo" onclick="GM.tab('todo')">📍 K řešení <span id="m-n-todo"></span></button>
+  <button data-t="parked" onclick="GM.tab('parked')">🗑 Odložené <span id="m-n-parked"></span></button>
+  <button data-t="export" onclick="GM.tab('export')">📤 Export</button>
+</div>
 <div id="m-state" class="state"></div>
 <main id="m-main"></main>
 <nav id="m-bar">
@@ -460,7 +483,7 @@ body.nopack nav#m-bar { display: none; }
   'use strict';
   const GL = window.GL, $ = id => document.getElementById(id);
   const DB = 'geocode_mobile', ST = 'state', PAGE = 5;
-  const GM = window.GM = { cur: null, shown: PAGE, cand: null, undoStack: [] };
+  const GM = window.GM = { cur: null, shown: PAGE, cand: null, undoStack: [], view: 'todo' };
 
   let toastT = null;
   function say(m, ms) { const t = $('m-toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 2500); }
@@ -539,10 +562,21 @@ body.nopack nav#m-bar { display: none; }
       + '<div class="l2">' + esc([c.Cast_Obce && c.Cast_Obce !== c.City ? c.Cast_Obce : null, c.City, c.PostalCode].filter(Boolean).join(', ')) + '</div>'
       + '<div class="bd">' + bd.join('') + '</div></button>';
   }
+  const parkedRows = () => GL.rows.filter(x => x.Parked != null).sort((a, b) => String(b.Parked).localeCompare(String(a.Parked)) || a.Address_ID - b.Address_ID);
+  const resultRows = () => GL.rows.filter(x => x._gl && /^(OK|MANUAL)$/.test(x.Status) && x.New_Gpslat != null && x.Applied == null && x.Parked == null);
+  GM.tab = function (t) {
+    GM.view = t;
+    ['todo', 'parked', 'export'].forEach(k => document.body.classList.toggle('t-' + k, k === t));
+    document.querySelectorAll('#m-tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+    render(); window.scrollTo(0, 0);
+  };
   function render() {
     stateBar();
     document.body.classList.toggle('nopack', !GL.pack);
     $('m-undo').disabled = !GM.undoStack.length;
+    if (GL.pack) { $('m-n-todo').textContent = queue().length || ''; $('m-n-parked').textContent = GL.rows.filter(x => x.Parked != null).length || ''; }
+    if (GL.pack && GM.view === 'parked') return renderParked();
+    if (GL.pack && GM.view === 'export') return renderExport();
     const m = $('m-main');
     if (!GL.pack) {
       m.innerHTML = '<div class="empty"><div class="big">📦</div><p>Otevřete offline balíček (ZIP z <b>/geocode → 📦 Offline</b>) nebo zálohu (JSON).</p>'
@@ -552,7 +586,8 @@ body.nopack nav#m-bar { display: none; }
     }
     const r = GM.cur;
     ['m-park', 'm-skip'].forEach(id => { $(id).disabled = !r; });
-    if (!r) { m.innerHTML = '<div class="empty"><div class="big">✔</div><p><b>Hotovo.</b> Všechny adresy jsou vyřešené, nebo odložené.</p></div>'; return; }
+    if (!r) { m.innerHTML = '<div class="empty"><div class="big">✔</div><p><b>Hotovo.</b> Všechny adresy jsou vyřešené, nebo odložené.</p>'
+      + '<button class="pri" onclick="GM.tab(\'export\')">📤 Export výsledku</button></div>'; return; }
     const ed = r.Edit_Street || r.Edit_City || r.Edit_PostalCode;
     let h = '<div class="card addr">' + (r.Customer_Name ? '<div class="cust">' + esc(r.Customer_Name) + '</div>' : '')
       + '<div class="st">' + esc(r.Street || '—') + '</div><div class="ct">' + esc([r.PostalCode, r.City].filter(Boolean).join(' ')) + '</div>'
@@ -569,6 +604,83 @@ body.nopack nav#m-bar { display: none; }
     m.innerHTML = h;
     m.querySelectorAll('.cand').forEach(b => { b.onclick = () => GM.take(GM.cand[+b.dataset.i]); });
   }
+  function addrHtml(r) {
+    return (r.Customer_Name ? '<div class="cust">' + esc(r.Customer_Name) + '</div>' : '')
+      + '<div class="st" style="font-size:17px;">' + esc(r.Street || '—') + '</div><div class="ct" style="font-size:14px;">' + esc([r.PostalCode, r.City].filter(Boolean).join(' ')) + '</div>';
+  }
+  function renderParked() {
+    const list = parkedRows(), m = $('m-main');
+    if (!list.length) { m.innerHTML = '<div class="empty"><div class="big">🗑</div><p>Žádné odložené adresy.</p></div>'; return; }
+    m.innerHTML = '<h3 class="cap">Odložené (' + list.length + ') — do výsledku nejdou</h3>' + list.map(r => '<div class="card addr pk">' + addrHtml(r)
+      + '<div class="meta"><span>ID ' + r.Address_ID + '</span><span>🗑 ' + esc(r.Parked) + '</span></div>'
+      + '<div class="note' + (r.Park_Note ? '' : ' none') + '">' + esc(r.Park_Note || 'bez poznámky') + '</div>'
+      + '<div class="row2"><button data-a="back" data-id="' + r.Address_ID + '">↺ Vrátit k řešení</button><button data-a="note" data-id="' + r.Address_ID + '">✏ Poznámka</button></div></div>').join('');
+    m.querySelectorAll('button[data-a]').forEach(b => { b.onclick = () => (b.dataset.a === 'back' ? GM.unpark : GM.note)(+b.dataset.id); });
+  }
+  GM.unpark = async function (id) {
+    const r = GL.rows.find(x => x.Address_ID === id); if (!r) return;
+    snap(r); delete r._skip;   // back = front of the queue
+    try { await api('park', { ids: [id], park: false }); } catch (e) { GM.undoStack.pop(); return say(e.message, 6000); }
+    say('↺ Vráceno k řešení'); if (!GM.cur) await next(); render();
+  };
+  GM.note = async function (id) {
+    const r = GL.rows.find(x => x.Address_ID === id); if (!r) return;
+    const note = prompt('✏ Poznámka k odložené adrese:', r.Park_Note || '');
+    if (note == null) return;
+    snap(r);
+    const at = r.Parked;
+    try { await api('park', { ids: [id], note }); } catch (e) { GM.undoStack.pop(); return say(e.message, 6000); }
+    r.Parked = at; GL.dirty++; save(); render();   // a new note keeps the time of parking
+  };
+
+  function renderExport() {
+    const res = resultRows(), level = res.filter(x => x.Source === 'LEVEL').length, r = GL.pack.run;
+    $('m-main').innerHTML = '<div class="card ex"><table>'
+      + '<tr><td>Vyřešeno (jde do výsledku)</td><td>' + res.length + '</td></tr>'
+      + '<tr><td>Odloženo</td><td>' + GL.rows.filter(x => x.Parked != null).length + '</td></tr>'
+      + '<tr><td>Zbývá k řešení</td><td>' + queue().length + '</td></tr>'
+      + '<tr><td>Adres v balíčku</td><td>' + GL.rows.length + '</td></tr></table>'
+      + '<button class="pri big" onclick="GM.exportResult()"' + (res.length ? '' : ' disabled') + '>📤 Odeslat výsledek (CSV)</button>'
+      + '<p class="n">Pošlete ho tomu, kdo job založil: /geocode → běh → 📥 Import výsledků. Odložené adresy ve výsledku nejsou.'
+      + (level ? ' ' + level + ' adres s 🏷 úrovní import nepřevezme.' : '') + '</p></div>'
+      + '<div class="card ex"><button class="sec big" onclick="GM.backup()">💾 Záloha práce (JSON)</button>'
+      + '<p class="n">Celá práce včetně balíčku a odložených adres v jednom souboru — pro jistotu, nebo k dokončení na PC (geocode_light.html) či v jiném telefonu.</p></div>'
+      + '<div class="card ex"><button class="sec big" onclick="GM.pick()">📂 Otevřít jiný balíček</button>'
+      + '<p class="n">Job č. ' + esc(r.Run_ID) + (r.File_Name ? ' · ' + esc(r.File_Name) : '') + '</p></div>';
+  }
+  const fileBase = () => { const r = GL.pack.run; return r.Project_ID != null ? 'geocode_projekt_' + r.Project_ID + '_beh_' + r.Run_ID : (r.Run_Src === 'MDS' ? 'geocode_mds_' : 'geocode_job_') + r.Run_ID; };
+  const stamp = () => { const d = new Date(), z = v => String(v).padStart(2, '0'); return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()); };
+  async function send(name, data, type, title) {
+    const file = new File([data], name, { type });
+    if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title }); return true; }
+      catch (e) { if (e && e.name === 'AbortError') return false; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    return true;
+  }
+  GM.csv = function () {
+    const rows = resultRows();
+    const H = ['Address_ID', 'Gpslat', 'Gpslong', 'G_uroven', 'KODADM', 'G_manual', 'Source', 'Template_Address_ID', 'Pudo_Id', 'Street', 'City', 'PostalCode', 'Customer_Name'];
+    const q = v => { const s = v == null ? '' : String(v); return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    return { n: rows.length, text: '\uFEFF' + [H.join(';')].concat(rows.map(x => [x.Address_ID, x.New_Gpslat, x.New_Gpslong, x.New_G_uroven, x.Kodadm, x.Is_Manual ? 1 : 0, x.Source,
+      x.Template_Address_ID, x.Pudo_Id, x.Street, x.City, x.PostalCode, x.Customer_Name].map(q).join(';'))).join('\r\n') };
+  };
+  GM.exportResult = async function () {
+    const c = GM.csv(); if (!c.n) return say('Nic k exportu — žádná adresa vyřešená v telefonu.');
+    if (await send(fileBase() + '_vysledek_' + stamp() + '.csv', c.text, 'text/csv', 'Výsledek geokódování')) say('📤 Výsledek: ' + c.n + ' adres', 4000);
+  };
+  GM.backupJson = function () {
+    const r = GL.pack.run, u = new Uint8Array(GL.pack.buf); let b = '';
+    for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return JSON.stringify({ format: 'geocode-light-backup', version: 1, saved: new Date().toISOString(), app: 'mobile',
+      run: { Run_ID: r.Run_ID, File_Name: r.File_Name, Pack_Created: r.Pack_Created }, rows: GL.rows, pack: btoa(b) });
+  };
+  GM.backup = async function () {
+    if (await send(fileBase() + '_zaloha_' + stamp() + '.json', GM.backupJson(), 'application/json', 'Záloha geokódování')) say('💾 Záloha uložena', 3000);
+  };
+
   async function next(id) {
     const q = queue();
     GM.cur = (id != null && q.find(x => x.Address_ID === id)) || q[0] || null;
@@ -606,7 +718,7 @@ body.nopack nav#m-bar { display: none; }
     const r = GL.rows.find(x => x.Address_ID === u.id); if (!r) return;
     Object.keys(r).forEach(k => { if (!(k in u.row)) delete r[k]; });
     Object.assign(r, u.row);
-    GL.dirty++; save(); say('↶ Vráceno'); next(u.id);
+    GL.dirty++; save(); say('↶ Vráceno'); GM.tab('todo'); next(u.id);
   };
 
   function b64ToBuf(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
@@ -624,6 +736,7 @@ body.nopack nav#m-bar { display: none; }
       await GL.loadPack(pack, rows);
       GM.undoStack = [];
       await save();
+      GM.tab('todo');
       say('Načteno: ' + GL.rows.length + ' adres, k řešení ' + queue().length + '.', 4000);
       next();
     } catch (e) { say(e.message, 9000); }
@@ -636,7 +749,8 @@ body.nopack nav#m-bar { display: none; }
       const cur = await idbDo('readonly', st => st.get('cur'));
       if (cur && cur.buf) { await GL.loadPack(cur.buf, cur.rows); GL.saved = GL.dirty; }
     } catch (e) { console.warn(e); }
-    if (GL.pack) next(); else render();
+    GM.tab('todo');
+    if (GL.pack) next();
   })();
 })();
 
