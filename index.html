@@ -526,15 +526,24 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
   }
   const dist = (la, lo, a, b) => la == null || a == null ? null
     : Math.round(6371000 * Math.sqrt(Math.pow((a - la) * Math.PI / 180, 2) + Math.pow((b - lo) * Math.PI / 180 * Math.cos(la * Math.PI / 180), 2)));
+  const median = a => { const v = a.slice().sort((x, y) => x - y), h = v.length >> 1; return v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2; };
+  GM.center = function (r) {
+    const sc = ((GL.pack.courier || {})[r.Address_ID] || []).filter(c => /^1[35]/.test(String(c.Scantype)) && c.Gpslat != null && c.Gpslong != null);
+    if (sc.length) return { src: 'courier', n: sc.length, lat: median(sc.map(c => +c.Gpslat)), lon: median(sc.map(c => +c.Gpslong)) };
+    if (r.Old_Gpslat != null && r.Old_Gpslong != null) return { src: 'orig', n: 0, lat: r.Old_Gpslat, lon: r.Old_Gpslong };
+    return { src: null, n: 0, lat: null, lon: null };
+  };
   GM.rank = function (r, list) {
-    const name = stName(r.Edit_Street || r.Street);
+    const name = stName(r.Edit_Street || r.Street), ctr = GM.center(r), byGps = ctr.src === 'courier';
     list.forEach(c => {
       c.both = !!(c.Match_Domu && c.Match_Or);
       c.sim = Math.max(dice(name, stName(c.Street)), dice(name, stName(c.Cast_Obce)));
-      c.dist = dist(r.Old_Gpslat, r.Old_Gpslong, c.Gpslat, c.Gpslong);
+      c.dist = dist(ctr.lat, ctr.lon, c.Gpslat, c.Gpslong);
+      c.distSrc = ctr.src;
     });
-    return list.sort((a, b) => (b.both - a.both) || (b.sim - a.sim) || ((b.In_Set ? 1 : 0) - (a.In_Set ? 1 : 0))
-      || ((a.dist == null ? 1e12 : a.dist) - (b.dist == null ? 1e12 : b.dist)) || (a.Kodadm - b.Kodadm));
+    const d = c => c.dist == null ? 1e12 : c.dist;
+    return list.sort((a, b) => (b.both - a.both) || (byGps ? d(a) - d(b) : 0) || (b.sim - a.sim) || ((b.In_Set ? 1 : 0) - (a.In_Set ? 1 : 0))
+      || (d(a) - d(b)) || (a.Kodadm - b.Kodadm));
   };
   async function candidates(r) {
     let list = [];
@@ -557,7 +566,8 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
     if (c.Cislo_Or) bd.push('<span class="b ' + (c.Match_Or ? 'ok' : 'no') + '">č.o.</span>');
     bd.push('<span class="b' + (c.sim >= 0.8 ? ' ok' : c.sim < 0.4 ? ' warn' : '') + '">ulice ' + Math.round(100 * c.sim) + ' %</span>');
     if (!c.In_Set) bd.push('<span class="b warn">jiné PSČ</span>');
-    if (c.dist != null) bd.push('<span class="b' + (c.dist > 2000 ? ' bad' : c.dist > 300 ? ' warn' : '') + '">' + km(c.dist) + '</span>');
+    if (c.dist != null) bd.push('<span class="b' + (c.dist > 2000 ? ' bad' : c.dist > 300 ? ' warn' : '') + '" title="' + (c.distSrc === 'courier' ? 'od GPS kurýrů' : 'od původní polohy') + '">'
+      + (c.distSrc === 'courier' ? '🛵 ' : '📍 ') + km(c.dist) + '</span>');
     return '<button class="cand" data-i="' + i + '"><div class="l1">' + esc(c.Street) + ' ' + esc(hno(c)) + '</div>'
       + '<div class="l2">' + esc([c.Cast_Obce && c.Cast_Obce !== c.City ? c.Cast_Obce : null, c.City, c.PostalCode].filter(Boolean).join(', ')) + '</div>'
       + '<div class="bd">' + bd.join('') + '</div></button>';
@@ -588,12 +598,13 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
     ['m-park', 'm-skip'].forEach(id => { $(id).disabled = !r; });
     if (!r) { m.innerHTML = '<div class="empty"><div class="big">✔</div><p><b>Hotovo.</b> Všechny adresy jsou vyřešené, nebo odložené.</p>'
       + '<button class="pri" onclick="GM.tab(\'export\')">📤 Export výsledku</button></div>'; return; }
-    const ed = r.Edit_Street || r.Edit_City || r.Edit_PostalCode;
+    const ed = r.Edit_Street || r.Edit_City || r.Edit_PostalCode, ctr = GM.center(r);
     let h = '<div class="card addr">' + (r.Customer_Name ? '<div class="cust">' + esc(r.Customer_Name) + '</div>' : '')
       + '<div class="st">' + esc(r.Street || '—') + '</div><div class="ct">' + esc([r.PostalCode, r.City].filter(Boolean).join(' ')) + '</div>'
       + (ed ? '<div class="edit">✏ upraveno: ' + esc([r.Edit_Street, r.Edit_PostalCode, r.Edit_City].filter(Boolean).join(', ')) + '</div>' : '')
       + '<div class="meta"><span>ID ' + r.Address_ID + '</span>' + (r.Parcels != null ? '<span>📦 ' + r.Parcels + ' zás.</span>' : '')
-      + '<span>' + (r.Old_Gpslat != null ? '📍 má původní polohu' : 'bez původní polohy') + '</span>' + (r._skip ? '<span>⏭ přeskočená</span>' : '') + '</div></div>';
+      + '<span class="ctr">' + (ctr.src === 'courier' ? '🛵 střed: GPS kurýrů (' + ctr.n + ' sken' + (ctr.n === 1 ? '' : ctr.n < 5 ? 'y' : 'ů') + ')'
+        : ctr.src === 'orig' ? '📍 střed: původní poloha' : 'bez polohy — vzdálenost se nepočítá') + '</span>' + (r._skip ? '<span>⏭ přeskočená</span>' : '') + '</div></div>';
     const c = GM.cand;
     if (c == null) h += '<div class="empty">Hledám kandidáty…</div>';
     else if (!c.length) h += '<div class="card empty">Žádné adresní místo RUIAN se shodou čísla v okolních PSČ.<br>Adresu přeskočte, nebo odložte pro řešení na PC.</div>';
