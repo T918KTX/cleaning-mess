@@ -1387,9 +1387,24 @@ body.map { overflow: hidden; }
     return list.sort((a, b) => (b.split - a.split) || (b.both - a.both) || (byGps ? d(a) - d(b) : 0) || (b.sim - a.sim) || ((b.In_Set ? 1 : 0) - (a.In_Set ? 1 : 0))
       || (d(a) - d(b)) || (a.Kodadm - b.Kodadm));
   };
+  const NEAR_M = 1000;
   async function candidates(r) {
     let list = [];
     try { list = await api('streets', { addressId: r.Address_ID }); } catch (e) { say(e.message, 6000); }
+    const ctr = GM.center(r);
+    if (ctr.lat != null) {
+      try {
+        const own = String(r.Edit_PostalCode || r.PostalCode || '').replace(/\s/g, '').slice(0, 3);
+        const near = await api('ruian', { addressId: r.Address_ID, lat: ctr.lat, lon: ctr.lon, radiusM: NEAR_M, top: 1e6 });
+        const pscs = [...new Set(near.map(c => String(c.PostalCode || '')).filter(p => p && p.slice(0, 3) !== own))];
+        const have = new Set(list.map(c => c.Kodadm));
+        for (const p of pscs) {
+          const add = await api('streets', { addressId: r.Address_ID, postalCode: p, top: 1e6 });
+          add.forEach(c => { if (have.has(c.Kodadm) || c.Gpslat == null || dist(ctr.lat, ctr.lon, c.Gpslat, c.Gpslong) > NEAR_M) return;
+            have.add(c.Kodadm); c.In_Set = false; c.Near = true; list.push(c); });
+        }
+      } catch (e) { console.warn(e); }
+    }
     return GM.rank(r, list);
   }
 
