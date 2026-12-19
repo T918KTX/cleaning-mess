@@ -837,6 +837,9 @@ body.map { overflow: hidden; }
 .mv-n { width: 28px; height: 28px; border-radius: 50%; background: #374151; color: #fff; font: 700 13px/28px -apple-system, sans-serif; text-align: center;
   border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); flex: none; }
 .mv-n.both { background: #16a34a; } .mv-n.split { background: #7c3aed; }
+.mv-ctr { width: 30px; height: 30px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; font-size: 16px; line-height: 26px; text-align: center;
+  box-shadow: 0 1px 5px rgba(0,0,0,.4); }
+#mv-home { top: 60px; font-size: 22px; padding: 0; width: 44px; }
 .mv-orig { font-size: 24px; line-height: 28px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .mv-man { width: 34px; height: 34px; border-radius: 50%; background: #dc0032; color: #fff; font: 700 20px/30px sans-serif; text-align: center; border: 2px solid #fff;
   box-shadow: 0 2px 8px rgba(0,0,0,.45); }
@@ -851,6 +854,7 @@ body.map { overflow: hidden; }
   .mv-manual { right: 330px; bottom: 10px; }
   .mv-note { right: 450px; }
   .mv-float { right: 330px; }
+  #mv-home { right: 330px; }
 }
 
 </style>
@@ -876,6 +880,7 @@ body.map { overflow: hidden; }
   <div class="mv-body">
     <div id="m-map"></div>
     <button id="mv-tile" class="mv-float" onclick="GM.mapTile()"></button>
+    <button id="mv-home" class="mv-float" onclick="GM.mapHome()" title="Zpět na střed adresy">⌖</button>
     <div id="mv-off" class="mv-note">🌐 Podklad mapy potřebuje internet — body jdou vybírat i tak.</div>
     <div id="mv-manual" class="mv-manual"><button class="pri" onclick="GM.takeManual()">✔ Převzít polohu z mapy</button><button class="x" onclick="GM.clearManual()">✕</button></div>
     <div class="mv-list" id="mv-list"></div>
@@ -1535,6 +1540,7 @@ body.map { overflow: hidden; }
     MV.tile.on('tileload', () => { MV.tileErr = 0; offNote(); });
     $('mv-tile').textContent = TILES[k].next; offNote();
   }
+  GM.mapHome = () => { if (MV.home) MV.map.setView(MV.home, 17); };
   GM.mapTile = () => setTile(MV.tileKey === 'osm' ? 'air' : 'osm');
   function mapInit() {
     MV.map = L.map('m-map', { zoomControl: false, attributionControl: true });
@@ -1592,8 +1598,11 @@ body.map { overflow: hidden; }
       addPt(c, L.marker([c.Gpslat, c.Gpslong], { icon: nIcon(i + 1, c.split ? 'split' : c.both ? 'both' : ''), zIndexOffset: 1000 - i }));
       if (c.dist == null || c.dist <= 2000 || i < 3) bounds.push([c.Gpslat, c.Gpslong]);
     });
-    if (ref) bounds.push([ref.lat, ref.lon]);
-    if (bounds.length > 1) MV.map.fitBounds(bounds, { padding: [30, 30], maxZoom: 18 });
+    if (ctr.src === 'courier') L.marker([ctr.lat, ctr.lon], { icon: L.divIcon({ className: '', html: '<div class="mv-ctr">🛵</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), interactive: false, zIndexOffset: 500 }).addTo(MV.ly);
+    const c1 = cand.find(c => c.Gpslat != null);
+    MV.home = ctr.lat != null ? [ctr.lat, ctr.lon] : c1 ? [c1.Gpslat, c1.Gpslong] : null;
+    if (MV.home) MV.map.setView(MV.home, 17);
+    else if (bounds.length > 1 || (ref && bounds.push([ref.lat, ref.lon]))) MV.map.fitBounds(bounds, { padding: [30, 30], maxZoom: 17 });
     else if (bounds.length) MV.map.setView(bounds[0], 17);
     else MV.map.setView([49.8, 15.5], 7);
     $('mv-list').innerHTML = '<div class="mv-grip" onclick="GM.mapList()"><span></span>Kandidáti (' + cand.length + ')</div><div class="mv-rows">'
