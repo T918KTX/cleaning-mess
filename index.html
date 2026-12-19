@@ -845,8 +845,10 @@ body.map { overflow: hidden; }
 .mv-n.both { background: #16a34a; } .mv-n.split { background: #7c3aed; }
 .mv-ctr { width: 30px; height: 30px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; font-size: 16px; line-height: 26px; text-align: center;
   box-shadow: 0 1px 5px rgba(0,0,0,.4); }
-#mv-home, #mv-sbtn { top: 60px; font-size: 22px; padding: 0; width: 44px; }
+#mv-home, #mv-sbtn, #mv-pts { top: 60px; font-size: 22px; padding: 0; width: 44px; }
 #mv-sbtn { top: 110px; font-size: 18px; }
+#mv-pts { top: 160px; font-size: 20px; }
+#mv-pts.on { background: #1f2937; border-color: #1f2937; }
 .mv-orig { font-size: 24px; line-height: 28px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .mv-man { width: 34px; height: 34px; border-radius: 50%; background: #dc0032; color: #fff; font: 700 20px/30px sans-serif; text-align: center; border: 2px solid #fff;
   box-shadow: 0 2px 8px rgba(0,0,0,.45); }
@@ -861,7 +863,7 @@ body.map { overflow: hidden; }
   .mv-manual { right: 330px; bottom: 10px; }
   .mv-note { right: 450px; }
   .mv-float { right: 330px; }
-  #mv-home, #mv-sbtn { right: 330px; }
+  #mv-home, #mv-sbtn, #mv-pts { right: 330px; }
   #mv-search { right: 330px; }
 }
 #mv-search { display: none; position: absolute; top: 8px; left: 8px; right: 8px; z-index: 700; background: #fff; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.25);
@@ -903,6 +905,7 @@ body.map { overflow: hidden; }
     <button id="mv-tile" class="mv-float" onclick="GM.mapTile()"></button>
     <button id="mv-home" class="mv-float" onclick="GM.mapHome()" title="Zpět na střed adresy">⌖</button>
     <button id="mv-sbtn" class="mv-float" onclick="GM.search()" title="Hledat ulici nebo místo">🔍</button>
+    <button id="mv-pts" class="mv-float" onclick="GM.mapPts()" title="Skrýt body (čísla domů v mapě)">👁</button>
     <div id="mv-search"><form onsubmit="GM.searchRun();return false;"><input id="mv-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Ulice, obec…">
       <button class="pri" type="submit">Hledat</button><button type="button" class="x" onclick="GM.search(false)">✕</button></form>
       <div id="mv-res"></div><div class="mv-attr">Hledání na internetu: © OpenStreetMap (Nominatim)</div></div>
@@ -1666,6 +1669,13 @@ body.map { overflow: hidden; }
     MV.sMk = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: '<div class="mv-sfound">🔍</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), interactive: false }).addTo(MV.ly);
     searchAround(lat, lon);
   }
+  GM.mapPts = show => {
+    if (!MV.map) return;
+    MV.hide = show == null ? !MV.hide : !show; MV.hideFor = GM.cur && GM.cur.Address_ID;
+    if (MV.hide) { MV.map.closePopup(); MV.map.removeLayer(MV.ly); } else if (!MV.map.hasLayer(MV.ly)) MV.ly.addTo(MV.map);
+    const b = $('mv-pts'); b.classList.toggle('on', !!MV.hide); b.textContent = MV.hide ? '🙈' : '👁';
+    b.title = MV.hide ? 'Zobrazit body' : 'Skrýt body (čísla domů v mapě)';
+  };
   GM.mapHome = () => { MV.map.closePopup(); if (MV.home) MV.map.setView(MV.home, 17); };
   function rowMark(i) {
     MV.sel = i >= 0 ? i : null;
@@ -1680,7 +1690,7 @@ body.map { overflow: hidden; }
     $('m-map').addEventListener('pointerdown', () => { $('m-toast').classList.remove('on'); }, true);
     $('m-map').addEventListener('pointerdown', () => { const p = MV.map._popup; MV.popDown = p && p.isOpen() ? Date.now() : 0; }, true);
     MV.map.on('click', e => { if (Date.now() - (MV.popDown || 0) < 800) return;
-      let best = null, bd = HIT_PX;
+      let best = null, bd = MV.hide ? -1 : HIT_PX;   // hidden points cannot be hit
       MV.pts.forEach(p => { const d = MV.map.latLngToContainerPoint(p.mk.getLatLng()).distanceTo(e.containerPoint); if (d <= bd) { bd = d; best = p; } });
       if (best) return best.mk.openPopup();
       setManual(e.latlng); });
@@ -1713,6 +1723,7 @@ body.map { overflow: hidden; }
     const key = r.Address_ID + '|' + GM.cand.length;
     if (MV.drawn === key) return;
     MV.drawn = key; GM.clearManual(); GM.search(false); MV.sMk = null;
+    if (MV.hide && MV.hideFor !== r.Address_ID) GM.mapPts(true);   // hidden points last only for one address (a new tile keeps them hidden)
     const ctr = GM.center(r), cand = GM.cand || [];
     const ref = ctr.lat != null ? ctr : cand.find(c => c.Gpslat != null) ? { lat: cand.find(c => c.Gpslat != null).Gpslat, lon: cand.find(c => c.Gpslat != null).Gpslong } : pscCenter(r);
     let ru = MV.ru[r.Address_ID];
@@ -1750,6 +1761,7 @@ body.map { overflow: hidden; }
       const c = GM.cand[+el.dataset.i];
       if (e.target.closest('button.ok')) return GM.take(c);
       if (MV.sel === +el.dataset.i) return GM.mapHome();
+      if (MV.hide) GM.mapPts(true);
       const p = MV.pts.find(x => x.c === c); if (!p) return say('Adresa nemá polohu.');
       MV.map.setView(p.mk.getLatLng(), Math.max(MV.map.getZoom(), 17)); p.mk.openPopup();
     }; });
