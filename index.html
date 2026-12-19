@@ -698,6 +698,8 @@ main { max-width: 640px; margin: 0 auto; padding: 10px 10px 0; }
 .addr .st { font-size: 20px; font-weight: 700; margin: 2px 0; word-break: break-word; }
 .addr .ct { font-size: 16px; }
 .addr .meta { font-size: 12px; color: #6b7280; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.glink { color: #1d4ed8; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.glink.hd { display: inline-block; color: #fff; background: rgba(255,255,255,.22); border-radius: 8px; padding: 1px 8px; margin-right: 6px; font-size: 12px; }
 .addr .edit { font-size: 12px; color: #92400e; margin-top: 4px; }
 h3.cap { font-size: 13px; font-weight: 600; color: #6b7280; margin: 14px 4px 6px; text-transform: uppercase; letter-spacing: .03em; }
 .cand { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #d1d5db; border-radius: 12px; padding: 10px 12px;
@@ -1503,7 +1505,7 @@ body.map { overflow: hidden; }
       + (ed ? '<div class="edit">✏ upraveno: ' + esc([r.Edit_Street, r.Edit_PostalCode, r.Edit_City].filter(Boolean).join(', ')) + '</div>' : '')
       + '<div class="meta"><span>ID ' + r.Address_ID + '</span>' + (r.Parcels != null ? '<span>📦 ' + r.Parcels + ' zás.</span>' : '')
       + '<span class="ctr">' + (ctr.src === 'courier' ? '🛵 střed: GPS kurýrů (' + ctr.n + ' sken' + (ctr.n === 1 ? '' : ctr.n < 5 ? 'y' : 'ů') + ')'
-        : ctr.src === 'orig' ? '📍 střed: původní poloha' : 'bez polohy — vzdálenost se nepočítá') + '</span>' + (r._skip ? '<span>⏭ přeskočená</span>' : '') + '</div>'
+        : ctr.src === 'orig' ? '📍 střed: původní poloha' : 'bez polohy — vzdálenost se nepočítá') + '</span>' + (r._skip ? '<span>⏭ přeskočená</span>' : '') + gLink(r) + '</div>'
       + '<div class="swh">← 🗑 odložit · táhněte kartu · přeskočit ⏭ →</div></div>';
     const c = GM.cand;
     if (c == null) h += '<div class="empty">Hledám kandidáty…</div>';
@@ -1705,7 +1707,7 @@ body.map { overflow: hidden; }
     if (!MV.map) mapInit();
     setTimeout(() => MV.map.invalidateSize(), 0);
     if (!r) { $('mv-addr').innerHTML = '<b>Hotovo</b> — žádná adresa k řešení'; MV.ly.clearLayers(); $('mv-list').innerHTML = ''; MV.drawn = null; return; }
-    $('mv-addr').innerHTML = '<div class="st">' + esc(r.Street || '—') + '</div><div class="ct">' + esc([r.PostalCode, r.City].filter(Boolean).join(' '))
+    $('mv-addr').innerHTML = '<div class="st">' + esc(r.Street || '—') + '</div><div class="ct">' + gLink(r, 'hd') + esc([r.PostalCode, r.City].filter(Boolean).join(' '))
       + (r.Customer_Name ? ' · ' + esc(r.Customer_Name) : '') + '</div>';
     if (GM.cand == null) { $('mv-list').innerHTML = '<div class="mv-grip"><span></span>Hledám kandidáty…</div>'; return; }
     const key = r.Address_ID + '|' + GM.cand.length;
@@ -1773,6 +1775,8 @@ body.map { overflow: hidden; }
     const k = +b.dataset.k, p = MV.pts.find(x => x.c.Kodadm === k); if (p) { MV.map.closePopup(); GM.take(p.c); }
   });
 
+  GM.gUrl = r => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([r.Customer_Name, r.Street, [r.PostalCode, r.City].filter(Boolean).join(' ')].filter(Boolean).join(', '));
+  const gLink = (r, cls) => '<a class="glink' + (cls ? ' ' + cls : '') + '" href="' + GM.gUrl(r) + '" target="_blank" rel="noopener">Google ↗</a>';
   function addrHtml(r) {
     return (r.Customer_Name ? '<div class="cust">' + esc(r.Customer_Name) + '</div>' : '')
       + '<div class="st" style="font-size:17px;">' + esc(r.Street || '—') + '</div><div class="ct" style="font-size:14px;">' + esc([r.PostalCode, r.City].filter(Boolean).join(' ')) + '</div>';
