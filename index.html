@@ -1324,7 +1324,7 @@ body.map { overflow: hidden; }
   function say(m, ms, undo) {
     const t = $('m-toast'); t.textContent = m; t.classList.toggle('act', !!undo);
     if (undo) { const b = document.createElement('button'); b.textContent = '↶ Zpět'; b.onclick = () => { t.classList.remove('on'); GM.undo(); }; t.appendChild(b); }
-    t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 2000);
+    t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 1000);
   }
   GM.askNote = () => { try { return localStorage.getItem('gm_park_note') === '1'; } catch (e) { return false; } };
   GM.setAskNote = on => { try { localStorage.setItem('gm_park_note', on ? '1' : '0'); } catch (e) { /* private mode */ } };
