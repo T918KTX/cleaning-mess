@@ -94,6 +94,45 @@ body.sw-arm.sw-l #sw-park { background: #dc0032; color: #fff; }
 body.sw-arm.sw-r #sw-skip { background: #1f2937; color: #fff; }
 .chk { display: flex; align-items: center; gap: 10px; font-weight: 600; min-height: 40px; }
 .chk input { width: 22px; height: 22px; accent-color: #dc0032; }
+/* intro (no package) */
+body.nopack header, body.nopack .state { display: none; }
+#m-intro { position: fixed; inset: 0; z-index: 20; overflow-y: auto; color: #fff; text-align: center;
+  background: radial-gradient(120% 70% at 50% 0%, #ff3355 0%, #dc0032 45%, #8a0020 100%);
+  padding: calc(18px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; }
+#m-intro > * { max-width: 420px; width: 100%; }
+#m-intro .scene { position: relative; width: 320px; height: 190px; margin: 6px auto 0; flex: none; }
+#m-intro .dot { position: absolute; left: 0; top: 0; width: 12px; height: 12px; border-radius: 50%; background: #fff; opacity: .85;
+  box-shadow: 0 0 0 3px rgba(255,255,255,.18); transform: translate(var(--x0), var(--y0));
+  animation: gm-float 2.4s ease-in-out infinite alternate, gm-sweep .7s cubic-bezier(.3,.7,.3,1) var(--d) forwards; }
+#m-intro .dot:nth-child(2n) { animation-duration: 2s, .7s; }
+@keyframes gm-float { to { transform: translate(calc(var(--x0) + 6px), calc(var(--y0) - 8px)); } }
+@keyframes gm-sweep { 0% { transform: translate(var(--x0), var(--y0)); } 70% { transform: translate(calc(var(--x1) + 8px), calc(var(--y1) - 14px)); }
+  100% { transform: translate(var(--x1), var(--y1)); background: #fde68a; opacity: 1; } }
+#m-intro .broom { position: absolute; top: 70px; left: -70px; font-size: 64px; transform-origin: 50% 90%;
+  animation: gm-broom 2.6s ease-in-out .5s forwards, gm-wiggle 1.6s ease-in-out 3.3s infinite; }
+@keyframes gm-broom { 0% { left: -70px; transform: rotate(-25deg); } 20% { transform: rotate(15deg); } 40% { transform: rotate(-20deg); }
+  60% { transform: rotate(15deg); } 80% { transform: rotate(-15deg); } 100% { left: 250px; top: 96px; transform: rotate(10deg); } }
+@keyframes gm-wiggle { 0%, 100% { transform: rotate(10deg); } 50% { transform: rotate(-6deg); } }
+#m-intro .pin { position: absolute; left: 140px; top: 60px; font-size: 44px; opacity: 0; transform: translateY(-80px) scale(.6);
+  animation: gm-pin .6s cubic-bezier(.2,1.6,.4,1) 2.5s forwards; filter: drop-shadow(0 6px 6px rgba(0,0,0,.3)); }
+@keyframes gm-pin { to { opacity: 1; transform: translateY(40px) scale(1); } }
+#m-intro h1 { font-size: 34px; margin: 4px 0 0; letter-spacing: -.01em; opacity: 0; animation: gm-in .6s ease-out 2.9s forwards; }
+#m-intro h1 span { font-weight: 300; opacity: .85; }
+#m-intro .tag { margin: 6px 0 14px; font-size: 15px; opacity: 0; animation: gm-in .6s ease-out 3.1s forwards; }
+#m-intro .steps { list-style: none; padding: 0; margin: 0 0 14px; text-align: left; }
+#m-intro .steps li { display: flex; gap: 12px; align-items: center; background: rgba(255,255,255,.14); border-radius: 14px; padding: 10px 12px;
+  margin-bottom: 8px; font-size: 14px; opacity: 0; animation: gm-in .5s ease-out forwards; }
+#m-intro .steps li:nth-child(1) { animation-delay: 3.3s; } #m-intro .steps li:nth-child(2) { animation-delay: 3.5s; } #m-intro .steps li:nth-child(3) { animation-delay: 3.7s; }
+#m-intro .steps b { font-size: 24px; }
+#m-intro .steps i { white-space: nowrap; }
+#m-intro .pri { background: #fff; color: #dc0032; font-size: 18px; min-height: 54px; border-radius: 14px; margin-top: 4px; box-shadow: 0 8px 20px rgba(0,0,0,.25);
+  opacity: 0; animation: gm-in .5s ease-out 3.9s forwards; }
+#m-intro .fine { font-size: 12px; opacity: .8; margin: 12px 0; }
+#m-intro .inst { color: #1e3a8a; }
+@keyframes gm-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #m-intro *, #m-intro .dot { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
+}
 
 </style>
 </head>
@@ -609,6 +648,20 @@ body.sw-arm.sw-r #sw-skip { background: #1f2937; color: #fff; }
     return h;
   }
 
+  const DOTS = [[22, 40], [70, 22], [128, 58], [182, 30], [236, 62], [286, 26], [48, 96], [150, 104], [258, 100], [210, 128]];
+  function introHtml() {
+    const dots = DOTS.map((p, i) => '<span class="dot" style="--x0:' + p[0] + 'px;--y0:' + p[1] + 'px;--x1:' + (60 + i * 20) + 'px;--y1:150px;--d:'
+      + (0.9 + i * 0.12).toFixed(2) + 's"></span>').join('');
+    return '<div id="m-intro" class="empty"><div class="scene">' + dots + '<span class="pin">📍</span><span class="broom">🧹</span></div>'
+      + '<h1>Cleaning <span>mess</span></h1><p class="tag">Z nepořádku v adresách přesná poloha — adresa po adrese, i bez internetu.</p>'
+      + '<ol class="steps"><li><b>📂</b><span>Otevřete balíček ZIP z <i>/geocode → 📦 Offline</i></span></li>'
+      + '<li><b>👆</b><span>Ťukněte na správnou adresu RÚIAN, kartou táhněte ← odložit · přeskočit →</span></li>'
+      + '<li><b>📤</b><span>Výsledek pošlete zpět — /geocode → 📥 Import výsledků</span></li></ol>'
+      + '<button class="pri" onclick="GM.pick()">📂 Otevřít balíček</button>'
+      + '<p class="fine">Vše zůstává jen v tomto telefonu. Práci můžete kdykoli přerušit a pokračovat později.</p>'
+      + '<div id="m-intro-inst"></div></div>';
+  }
+
   function stateBar() {
     const b = $('m-state');
     if (!GL.pack) { b.textContent = 'Bez balíčku'; return; }
@@ -649,9 +702,8 @@ body.sw-arm.sw-r #sw-skip { background: #1f2937; color: #fff; }
     if (GL.pack && GM.view === 'export') return renderExport();
     const m = $('m-main');
     if (!GL.pack) {
-      m.innerHTML = offHtml() + '<div class="empty"><div class="big">📦</div><p>Otevřete offline balíček (ZIP z <b>/geocode → 📦 Offline</b>) nebo zálohu (JSON).</p>'
-        + '<p>Vše zůstává jen v tomto telefonu. Práci můžete kdykoli přerušit a pokračovat později.</p>'
-        + '<button class="pri" onclick="GM.pick()">📂 Otevřít soubor</button></div>';
+      if (!$('m-intro')) m.innerHTML = introHtml();
+      $('m-intro-inst').innerHTML = offHtml();
       return;
     }
     const r = GM.cur;
