@@ -833,6 +833,7 @@ body.map { overflow: hidden; }
 .mv-grip span { position: absolute; top: 6px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #d1d5db; }
 .mv-rows { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 8px 8px; }
 .mv-row { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-bottom: 1px solid #f3f4f6; cursor: pointer; }
+.mv-row.on { background: #fef2f2; box-shadow: inset 4px 0 0 #dc0032; border-radius: 8px; }
 .mv-row .t { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; }
 .mv-row .t small { display: block; font-weight: 400; color: #6b7280; font-size: 12px; }
 .mv-row .ok { flex: none; width: 46px; height: 40px; border-radius: 10px; border: 0; background: #dc0032; color: #fff; font-size: 18px; }
@@ -1663,7 +1664,11 @@ body.map { overflow: hidden; }
     MV.sMk = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: '<div class="mv-sfound">🔍</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), interactive: false }).addTo(MV.ly);
     searchAround(lat, lon);
   }
-  GM.mapHome = () => { if (MV.home) MV.map.setView(MV.home, 17); };
+  GM.mapHome = () => { MV.map.closePopup(); if (MV.home) MV.map.setView(MV.home, 17); };
+  function rowMark(i) {
+    MV.sel = i >= 0 ? i : null;
+    $('mv-list').querySelectorAll('.mv-row').forEach(el => el.classList.toggle('on', +el.dataset.i === i));
+  }
   GM.mapTile = () => setTile(MV.tileKey === 'osm' ? 'air' : 'osm');
   function mapInit() {
     MV.map = L.map('m-map', { zoomControl: false, attributionControl: true });
@@ -1673,6 +1678,8 @@ body.map { overflow: hidden; }
     $('m-map').addEventListener('pointerdown', () => { $('m-toast').classList.remove('on'); }, true);
     $('m-map').addEventListener('pointerdown', () => { const p = MV.map._popup; MV.popDown = p && p.isOpen() ? Date.now() : 0; }, true);
     MV.map.on('click', e => { if (Date.now() - (MV.popDown || 0) < 800) return; setManual(e.latlng); });
+    MV.map.on('popupopen', e => { const p = MV.pts.find(x => x.mk === e.popup._source); rowMark(p && GM.cand ? GM.cand.indexOf(p.c) : -1); });
+    MV.map.on('popupclose', () => rowMark(-1));
     window.addEventListener('online', offNote); window.addEventListener('offline', offNote);
   }
   const nIcon = (n, cls) => L.divIcon({ className: '', html: '<div class="mv-n ' + cls + '">' + n + '</div>', iconSize: [28, 28], iconAnchor: [14, 14] });
@@ -1736,6 +1743,7 @@ body.map { overflow: hidden; }
     $('mv-list').querySelectorAll('.mv-row').forEach(el => { el.onclick = e => {
       const c = GM.cand[+el.dataset.i];
       if (e.target.closest('button.ok')) return GM.take(c);
+      if (MV.sel === +el.dataset.i) return GM.mapHome();
       const p = MV.pts.find(x => x.c === c); if (!p) return say('Adresa nemá polohu.');
       MV.map.setView(p.mk.getLatLng(), Math.max(MV.map.getZoom(), 17)); p.mk.openPopup();
     }; });
