@@ -810,7 +810,7 @@ body.map #m-map-view { display: flex; }
 body.map { overflow: hidden; }
 .mv-hdr { display: flex; align-items: center; gap: 8px; background: #dc0032; color: #fff; padding: calc(6px + var(--tg) + env(safe-area-inset-top)) 10px 6px; flex: none; }
 .mv-addr { flex: 1; min-width: 0; }
-.mv-addr .st { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mv-addr .st { font-weight: 700; font-size: 17px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
 .mv-addr .ct { font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mv-btn { flex: none; background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 8px; min-width: 44px; min-height: 40px; font-size: 14px;
   display: flex; align-items: center; justify-content: center; text-decoration: none; padding: 0 8px; font-weight: 600; }
@@ -893,7 +893,6 @@ body.map { overflow: hidden; }
 <div id="m-map-view">
   <div class="mv-hdr">
     <div class="mv-addr" id="mv-addr"></div>
-    <a id="mv-apple" class="mv-btn" target="_blank" rel="noopener" title="Otevřít v Apple Mapách"></a>
     <button id="mv-close" class="mv-btn" onclick="GM.mapToggle(false)" title="Zpět na kartu">✕</button>
   </div>
   <div class="mv-body">
@@ -1658,7 +1657,6 @@ body.map { overflow: hidden; }
     setTile(lsGet('gm_tile', 'osm'));
     $('m-map').addEventListener('pointerdown', () => { const p = MV.map._popup; MV.popDown = p && p.isOpen() ? Date.now() : 0; }, true);
     MV.map.on('click', e => { if (Date.now() - (MV.popDown || 0) < 800) return; setManual(e.latlng); });
-    MV.map.on('moveend', () => { if (GM.cur) appleLink(); });
     window.addEventListener('online', offNote); window.addEventListener('offline', offNote);
   }
   const nIcon = (n, cls) => L.divIcon({ className: '', html: '<div class="mv-n ' + cls + '">' + n + '</div>', iconSize: [28, 28], iconAnchor: [14, 14] });
@@ -1725,12 +1723,6 @@ body.map { overflow: hidden; }
       const p = MV.pts.find(x => x.c === c); if (!p) return say('Adresa nemá polohu.');
       MV.map.setView(p.mk.getLatLng(), Math.max(MV.map.getZoom(), 17)); p.mk.openPopup();
     }; });
-    appleLink();
-  }
-  function appleLink() {
-    const r = GM.cur, c = MV.map.getCenter();
-    $('mv-apple').href = 'https://maps.apple.com/?ll=' + c.lat.toFixed(6) + ',' + c.lng.toFixed(6) + '&z=18&t=k&q=' + encodeURIComponent(r ? [r.Street, r.City].filter(Boolean).join(', ') : '');
-    $('mv-apple').textContent = '↗ Mapy';
   }
   GM.mapList = () => { const l = $('mv-list'), s = ['', 'tall', 'min'], i = s.indexOf(l.dataset.s || ''); l.dataset.s = s[(i + 1) % 3]; setTimeout(() => MV.map.invalidateSize(), 220); };
   function setManual(ll) {
