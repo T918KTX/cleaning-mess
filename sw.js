@@ -2,7 +2,7 @@
 // Cache first, then a check in the background: a new deploy changes VERSION (hash of the files, set by tools/gen_geocode_mobile.py)
 // -> the new worker caches the new files and takes over; the page says so (next opening = new version). Data never pass through here
 // (the package is read from a file, the work lives in IndexedDB).
-const VERSION = '4614183ba405', CACHE = 'cleaning-mess-' + VERSION;
+const VERSION = 'a02fcb574f39', CACHE = 'cleaning-mess-' + VERSION;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

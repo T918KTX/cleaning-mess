@@ -1775,7 +1775,7 @@ body.map { overflow: hidden; }
     const k = +b.dataset.k, p = MV.pts.find(x => x.c.Kodadm === k); if (p) { MV.map.closePopup(); GM.take(p.c); }
   });
 
-  GM.gUrl = r => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([r.Customer_Name, r.Street, [r.PostalCode, r.City].filter(Boolean).join(' ')].filter(Boolean).join(', '));
+  GM.gUrl = r => 'https://www.google.com/search?q=' + encodeURIComponent([r.Customer_Name, r.Street, [r.PostalCode, r.City].filter(Boolean).join(' ')].filter(Boolean).join(', '));
   const gLink = (r, cls) => '<a class="glink' + (cls ? ' ' + cls : '') + '" href="' + GM.gUrl(r) + '" target="_blank" rel="noopener">Google ↗</a>';
   function addrHtml(r) {
     return (r.Customer_Name ? '<div class="cust">' + esc(r.Customer_Name) + '</div>' : '')
@@ -1794,7 +1794,7 @@ body.map { overflow: hidden; }
     const r = GL.rows.find(x => x.Address_ID === id); if (!r) return;
     snap(r); delete r._skip;   // back = front of the queue
     try { await api('park', { ids: [id], park: false }); } catch (e) { GM.undoStack.pop(); return say(e.message, 6000); }
-    say('↺ Vráceno k řešení'); if (!GM.cur) await next(); render();
+    GM.tab('todo'); say('↺ Vráceno — řešíte ji teď'); await next(id);
   };
   GM.note = async function (id) {
     const r = GL.rows.find(x => x.Address_ID === id); if (!r) return;
