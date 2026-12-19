@@ -839,7 +839,8 @@ body.map { overflow: hidden; }
 .mv-n.both { background: #16a34a; } .mv-n.split { background: #7c3aed; }
 .mv-ctr { width: 30px; height: 30px; border-radius: 50%; background: #2563eb; border: 2px solid #fff; font-size: 16px; line-height: 26px; text-align: center;
   box-shadow: 0 1px 5px rgba(0,0,0,.4); }
-#mv-home { top: 60px; font-size: 22px; padding: 0; width: 44px; }
+#mv-home, #mv-sbtn { top: 60px; font-size: 22px; padding: 0; width: 44px; }
+#mv-sbtn { top: 110px; font-size: 18px; }
 .mv-orig { font-size: 24px; line-height: 28px; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
 .mv-man { width: 34px; height: 34px; border-radius: 50%; background: #dc0032; color: #fff; font: 700 20px/30px sans-serif; text-align: center; border: 2px solid #fff;
   box-shadow: 0 2px 8px rgba(0,0,0,.45); }
@@ -854,8 +855,23 @@ body.map { overflow: hidden; }
   .mv-manual { right: 330px; bottom: 10px; }
   .mv-note { right: 450px; }
   .mv-float { right: 330px; }
-  #mv-home { right: 330px; }
+  #mv-home, #mv-sbtn { right: 330px; }
+  #mv-search { right: 330px; }
 }
+#mv-search { display: none; position: absolute; top: 8px; left: 8px; right: 8px; z-index: 700; background: #fff; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,.25);
+  padding: 8px; max-height: calc(100% - 16px); flex-direction: column; }
+#mv-search.on { display: flex; }
+#mv-search form { display: flex; gap: 6px; flex: none; }
+#mv-search input { flex: 1; min-width: 0; font-size: 16px; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 10px; }
+#mv-search .pri { margin: 0; padding: 0 14px; min-height: 42px; }
+#mv-search .x { width: 42px; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; font-size: 16px; }
+#mv-res { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#mv-res h4 { margin: 10px 4px 4px; font-size: 12px; color: #6b7280; text-transform: uppercase; letter-spacing: .03em; }
+.mv-sr { padding: 8px 6px; border-bottom: 1px solid #f3f4f6; cursor: pointer; font-size: 15px; font-weight: 600; }
+.mv-sr small { display: block; font-weight: 400; color: #6b7280; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mv-sn { padding: 6px; font-size: 13px; color: #6b7280; }
+.mv-attr { flex: none; font-size: 10px; color: #9ca3af; text-align: right; margin-top: 4px; }
+.mv-sfound { width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 2px solid #dc0032; text-align: center; line-height: 26px; font-size: 15px; box-shadow: 0 1px 5px rgba(0,0,0,.4); }
 
 </style>
 </head>
@@ -881,6 +897,10 @@ body.map { overflow: hidden; }
     <div id="m-map"></div>
     <button id="mv-tile" class="mv-float" onclick="GM.mapTile()"></button>
     <button id="mv-home" class="mv-float" onclick="GM.mapHome()" title="Zpět na střed adresy">⌖</button>
+    <button id="mv-sbtn" class="mv-float" onclick="GM.search()" title="Hledat ulici nebo místo">🔍</button>
+    <div id="mv-search"><form onsubmit="GM.searchRun();return false;"><input id="mv-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="Ulice, obec…">
+      <button class="pri" type="submit">Hledat</button><button type="button" class="x" onclick="GM.search(false)">✕</button></form>
+      <div id="mv-res"></div><div class="mv-attr">Hledání na internetu: © OpenStreetMap (Nominatim)</div></div>
     <div id="mv-off" class="mv-note">🌐 Podklad mapy potřebuje internet — body jdou vybírat i tak.</div>
     <div id="mv-manual" class="mv-manual"><button class="pri" onclick="GM.takeManual()">✔ Převzít polohu z mapy</button><button class="x" onclick="GM.clearManual()">✕</button></div>
     <div class="mv-list" id="mv-list"></div>
@@ -1540,6 +1560,92 @@ body.map { overflow: hidden; }
     MV.tile.on('tileload', () => { MV.tileErr = 0; offNote(); });
     $('mv-tile').textContent = TILES[k].next; offNote();
   }
+  const NOMI = 'https://nominatim.openstreetmap.org/search';
+  const ruC = x => ({ Kodadm: x.KODADM, Street: x.ulice || x.clean_obec, Cislo_Domu: x.CisloDomu == null ? null : String(x.CisloDomu),
+    Cislo_Or: x.CisloOrientacni == null ? null : String(x.CisloOrientacni), Znak_Or: (x.ZnakCislaOrientacniho || '').trim() || null,
+    City: x.clean_obec, Cast_Obce: x.NazevCastiObce, PostalCode: x.Clean_PSC == null ? null : String(x.Clean_PSC), Gpslat: +x.gpslat, Gpslong: +x.gpslong });
+  GM.searchPack = function (q) {
+    const words = noAcc(q).replace(/[,.()]/g, ' ').split(/\s+/).filter(Boolean);
+    const nums = words.filter(w => /^\d+[a-z]?(\/\d+[a-z]?)?$/.test(w)), txt = words.filter(w => !/\d/.test(w));
+    if (!txt.length) return { streets: [], points: [] };
+    const st = new Map();
+    GL.pack.ruian.forEach(x => {
+      if (x.gpslat == null) return;
+      const hay = noAcc([x.ulice, x.NazevCastiObce, x.clean_obec].filter(Boolean).join(' '));
+      if (!txt.every(w => hay.includes(w))) return;
+      const k = (x.ulice || '') + '|' + x.clean_obec + '|' + x.Clean_PSC;
+      if (!st.has(k)) st.set(k, { street: x.ulice || x.NazevCastiObce || x.clean_obec, city: x.clean_obec, psc: x.Clean_PSC, pts: [] });
+      st.get(k).pts.push(x);
+    });
+    const streets = [...st.values()].sort((a, b) => b.pts.length - a.pts.length).slice(0, 12);
+    const points = !nums.length ? [] : streets.flatMap(g => g.pts).filter(x => nums.some(n => {
+      const [a, o] = n.split('/'); return o ? String(x.CisloDomu) === a && String(x.CisloOrientacni) + (x.ZnakCislaOrientacniho || '').trim().toLowerCase() === o
+        : String(x.CisloDomu) === a || String(x.CisloOrientacni) + (x.ZnakCislaOrientacniho || '').trim().toLowerCase() === a; })).slice(0, 10).map(ruC);
+    return { streets, points };
+  };
+  GM.search = function (open) {
+    const box = $('mv-search'), on = open == null ? !box.classList.contains('on') : open;
+    box.classList.toggle('on', on);
+    if (!on) return;
+    const r = GM.cur, i = $('mv-q');
+    if (r && i.dataset.for !== String(r.Address_ID)) { i.value = [r.Edit_Street || r.Street, r.Edit_City || r.City].filter(Boolean).join(', '); i.dataset.for = r.Address_ID; $('mv-res').innerHTML = ''; }
+    i.focus(); i.select();
+  };
+  GM.searchRun = async function () {
+    const q = $('mv-q').value.trim(), res = $('mv-res'); if (!q) return;
+    const P = GM.searchPack(q); MV.found = { P, N: null };
+    const row = (a, t, sub) => '<div class="mv-sr" data-a="' + a + '"><div>' + t + '</div><small>' + sub + '</small></div>';
+    const draw = msg => {
+      let h = '';
+      if (P.points.length) h += '<h4>📍 Adresní místa v balíčku</h4>' + P.points.map((c, i) => row('p' + i, esc(c.Street) + ' ' + esc(hno(c)), esc([c.Cast_Obce !== c.City ? c.Cast_Obce : null, c.City, c.PostalCode].filter(Boolean).join(', ')))).join('');
+      if (P.streets.length) h += '<h4>🛣 Ulice v balíčku</h4>' + P.streets.map((g, i) => row('s' + i, esc(g.street), esc(g.city + ' ' + g.psc) + ' · ' + g.pts.length + (g.pts.length === 1 ? ' místo' : g.pts.length < 5 ? ' místa' : ' míst'))).join('');
+      const N = MV.found.N;
+      h += '<h4>🌐 OpenStreetMap</h4>' + (N == null ? '<div class="mv-sn">' + (msg || 'Hledám…') + '</div>' : !N.length ? '<div class="mv-sn">Nic nenalezeno.</div>'
+        : N.map((n, i) => row('n' + i, esc(n.name || n.display_name.split(',')[0]), esc(n.display_name))).join(''));
+      res.innerHTML = h;
+      res.querySelectorAll('.mv-sr').forEach(el => { el.onclick = () => searchGo(el.dataset.a); });
+    };
+    draw();
+    if (!navigator.onLine) { MV.found.N = null; return draw('Bez internetu — jen výsledky z balíčku.'); }
+    try {
+      const c = MV.map.getCenter();
+      const u = NOMI + '?format=jsonv2&limit=8&countrycodes=cz,sk&accept-language=cs&q=' + encodeURIComponent(q)
+        + '&viewbox=' + [c.lng - .3, c.lat + .2, c.lng + .3, c.lat - .2].map(v => v.toFixed(4)).join(',');
+      const j = await (await fetch(u, { headers: { Accept: 'application/json' } })).json();
+      if (MV.found.P !== P) return;
+      MV.found.N = Array.isArray(j) ? j : []; draw();
+    } catch (e) { if (MV.found.P === P) draw('Hledání na internetu se nepovedlo.'); }
+  };
+  async function searchAround(lat, lon) {   // RUIAN points of the package around a found place (yellow, popup ✔)
+    let ru = [];
+    try { ru = await api('ruian', { addressId: GM.cur.Address_ID, lat, lon, radiusM: 300, top: 300 }); } catch (e) { /* none */ }
+    const have = new Set(MV.pts.map(p => p.c.Kodadm));
+    ru.filter(c => !have.has(c.Kodadm) && c.Gpslat != null).forEach(c => {
+      const mk = L.circleMarker([c.Gpslat, c.Gpslong], { radius: 7, color: '#a16207', weight: 1, fillColor: '#facc15', fillOpacity: .9 });
+      MV.pts.push({ c, mk }); mk.bindPopup(ptPopup(c), { closeButton: false, minWidth: 180 }).addTo(MV.ly);
+    });
+  }
+  function searchGo(a) {
+    const F = MV.found, i = +a.slice(1); GM.search(false);
+    if (MV.sMk) { MV.ly.removeLayer(MV.sMk); MV.sMk = null; }
+    if (a[0] === 'p') {
+      const c = F.P.points[i]; let p = MV.pts.find(x => x.c.Kodadm === c.Kodadm);
+      if (!p) { const mk = L.circleMarker([c.Gpslat, c.Gpslong], { radius: 8, color: '#a16207', weight: 2, fillColor: '#facc15', fillOpacity: 1 }); p = { c, mk }; MV.pts.push(p); mk.bindPopup(ptPopup(c), { closeButton: false, minWidth: 180 }).addTo(MV.ly); }
+      MV.map.setView([c.Gpslat, c.Gpslong], 18); p.mk.openPopup(); return;
+    }
+    let lat, lon;
+    if (a[0] === 's') {
+      const g = F.P.streets[i], b = g.pts.map(x => [+x.gpslat, +x.gpslong]);
+      MV.map.fitBounds(b, { padding: [30, 30], maxZoom: 18 }); const c = MV.map.getCenter(); lat = c.lat; lon = c.lng;
+      g.pts.forEach(x => { if (!MV.pts.find(p => p.c.Kodadm === x.KODADM)) { const c = ruC(x), mk = L.circleMarker([c.Gpslat, c.Gpslong], { radius: 7, color: '#a16207', weight: 1, fillColor: '#facc15', fillOpacity: .9 });
+        MV.pts.push({ c, mk }); mk.bindPopup(ptPopup(c), { closeButton: false, minWidth: 180 }).addTo(MV.ly); } });
+      return;
+    }
+    const n = F.N[i]; lat = +n.lat; lon = +n.lon;
+    if (n.boundingbox) { const bb = n.boundingbox.map(Number); MV.map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 18 }); } else MV.map.setView([lat, lon], 18);
+    MV.sMk = L.marker([lat, lon], { icon: L.divIcon({ className: '', html: '<div class="mv-sfound">🔍</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), interactive: false }).addTo(MV.ly);
+    searchAround(lat, lon);
+  }
   GM.mapHome = () => { if (MV.home) MV.map.setView(MV.home, 17); };
   GM.mapTile = () => setTile(MV.tileKey === 'osm' ? 'air' : 'osm');
   function mapInit() {
@@ -1547,7 +1653,7 @@ body.map { overflow: hidden; }
     MV.map.attributionControl.setPrefix(false);
     MV.ly = L.layerGroup().addTo(MV.map);
     setTile(lsGet('gm_tile', 'osm'));
-    $('m-map').addEventListener('pointerdown', () => { MV.popOpen = !!document.querySelector('#m-map .leaflet-popup'); }, true);
+    $('m-map').addEventListener('pointerdown', () => { const p = MV.map._popup; MV.popOpen = !!(p && p.isOpen()); }, true);
     MV.map.on('click', e => { if (MV.popOpen) { MV.popOpen = false; return; } setManual(e.latlng); });
     MV.map.on('moveend', () => { if (GM.cur) appleLink(); });
     window.addEventListener('online', offNote); window.addEventListener('offline', offNote);
@@ -1576,7 +1682,7 @@ body.map { overflow: hidden; }
     if (GM.cand == null) { $('mv-list').innerHTML = '<div class="mv-grip"><span></span>Hledám kandidáty…</div>'; return; }
     const key = r.Address_ID + '|' + GM.cand.length;
     if (MV.drawn === key) return;
-    MV.drawn = key; GM.clearManual();
+    MV.drawn = key; GM.clearManual(); GM.search(false); MV.sMk = null;
     const ctr = GM.center(r), cand = GM.cand || [];
     const ref = ctr.lat != null ? ctr : cand.find(c => c.Gpslat != null) ? { lat: cand.find(c => c.Gpslat != null).Gpslat, lon: cand.find(c => c.Gpslat != null).Gpslong } : pscCenter(r);
     let ru = MV.ru[r.Address_ID];

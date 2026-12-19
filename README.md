@@ -6,3 +6,5 @@ Stránka neobsahuje žádná data: balíček (ZIP) se otevírá jen v telefonu u
 `index.html` je generovaný soubor — needitovat ručně.
 
 Mapa: otevře se na středu adresy (GPS kurýrů > původní poloha > 1. kandidát), ⌖ = zpět na střed.
+
+Mapa: 🔍 hledání ulice / místa (balíček offline, OpenStreetMap Nominatim po potvrzení).
