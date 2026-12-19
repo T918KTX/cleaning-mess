@@ -678,12 +678,15 @@ svg.leaflet-image-layer.leaflet-interactive path {
 </style>
 <style>
 * { box-sizing: border-box; }
+/* Home Screen app: iOS blurs / tints content a little below the status bar (beyond the safe area) -> extra gap under it */
+:root { --tg: 0px; }
+@media (display-mode: standalone) { :root { --tg: 14px; } }
 html, body { margin: 0; padding: 0; }
 body { font: 16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1f2937; background: #f3f4f6;
   padding-bottom: calc(76px + env(safe-area-inset-bottom)); -webkit-text-size-adjust: 100%; }
 button { font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px; background: #dc0032; color: #fff;
-  padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+  padding: calc(8px + var(--tg) + env(safe-area-inset-top)) 12px 8px; }
 header .ttl { flex: 1; font-weight: 700; font-size: 18px; }
 header .ttl span { font-weight: 400; opacity: .8; }
 header button { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 8px; min-width: 44px; min-height: 40px; font-size: 20px; }
@@ -725,7 +728,7 @@ body.nopack nav#m-bar { display: none; }
 #m-toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 9; max-width: 92vw;
   background: #111827; color: #fff; border-radius: 10px; padding: 10px 14px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; }
 #m-toast.on { opacity: .95; }
-#m-tabs { position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 4; display: flex; background: #fff; border-bottom: 1px solid #e5e7eb; }
+#m-tabs { position: sticky; top: calc(56px + var(--tg) + env(safe-area-inset-top)); z-index: 4; display: flex; background: #fff; border-bottom: 1px solid #e5e7eb; }
 #m-tabs button { flex: 1; border: 0; background: transparent; padding: 10px 4px; font-size: 14px; color: #6b7280; border-bottom: 3px solid transparent; min-height: 44px; }
 #m-tabs button.on { color: #dc0032; border-bottom-color: #dc0032; font-weight: 600; }
 #m-tabs span:empty { display: none; }
@@ -748,7 +751,7 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
 .upd { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
 #m-toast.act { display: flex; align-items: center; gap: 12px; }
 #m-toast.act.on { pointer-events: auto; }
-body.map #m-toast { bottom: auto; top: calc(124px + env(safe-area-inset-top)); }
+body.map #m-toast { bottom: auto; top: calc(124px + var(--tg) + env(safe-area-inset-top)); }
 #m-toast button { background: transparent; border: 0; color: #fca5a5; font-weight: 700; padding: 4px 2px; min-height: 32px; }
 #m-sw { touch-action: pan-y; will-change: transform; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .addr .swh { font-size: 11px; color: #9ca3af; text-align: center; margin-top: 8px; letter-spacing: .02em; }
@@ -805,7 +808,7 @@ body.nopack header, body.nopack .state { display: none; }
 #m-map-view { display: none; position: fixed; left: 0; right: 0; top: 0; bottom: calc(69px + env(safe-area-inset-bottom)); z-index: 6; background: #e5e7eb; flex-direction: column; }
 body.map #m-map-view { display: flex; }
 body.map { overflow: hidden; }
-.mv-hdr { display: flex; align-items: center; gap: 8px; background: #dc0032; color: #fff; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; flex: none; }
+.mv-hdr { display: flex; align-items: center; gap: 8px; background: #dc0032; color: #fff; padding: calc(6px + var(--tg) + env(safe-area-inset-top)) 10px 6px; flex: none; }
 .mv-addr { flex: 1; min-width: 0; }
 .mv-addr .st { font-weight: 700; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mv-addr .ct { font-size: 13px; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1653,8 +1656,8 @@ body.map { overflow: hidden; }
     MV.map.attributionControl.setPrefix(false);
     MV.ly = L.layerGroup().addTo(MV.map);
     setTile(lsGet('gm_tile', 'osm'));
-    $('m-map').addEventListener('pointerdown', () => { const p = MV.map._popup; MV.popOpen = !!(p && p.isOpen()); }, true);
-    MV.map.on('click', e => { if (MV.popOpen) { MV.popOpen = false; return; } setManual(e.latlng); });
+    $('m-map').addEventListener('pointerdown', () => { const p = MV.map._popup; MV.popDown = p && p.isOpen() ? Date.now() : 0; }, true);
+    MV.map.on('click', e => { if (Date.now() - (MV.popDown || 0) < 800) return; setManual(e.latlng); });
     MV.map.on('moveend', () => { if (GM.cur) appleLink(); });
     window.addEventListener('online', offNote); window.addEventListener('offline', offNote);
   }
