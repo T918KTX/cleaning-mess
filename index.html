@@ -80,6 +80,20 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
 .inst { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin: 0 0 10px; text-align: left; }
 .inst b { white-space: nowrap; }
 .upd { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+#m-toast.act { pointer-events: auto; display: flex; align-items: center; gap: 12px; }
+#m-toast button { background: transparent; border: 0; color: #fca5a5; font-weight: 700; padding: 4px 2px; min-height: 32px; }
+#m-sw { touch-action: pan-y; will-change: transform; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.addr .swh { font-size: 11px; color: #9ca3af; text-align: center; margin-top: 8px; letter-spacing: .02em; }
+.sw-hint { position: fixed; top: 45%; z-index: 3; font-size: 15px; font-weight: 700; padding: 14px 16px; border-radius: 14px; opacity: 0;
+  transform: scale(.85); transition: opacity .12s, transform .12s; pointer-events: none; }
+#sw-park { right: 10px; background: #fee2e2; color: #991b1b; }
+#sw-skip { left: 10px; background: #e5e7eb; color: #1f2937; }
+body.sw-l #sw-park, body.sw-r #sw-skip { opacity: .55; }
+body.sw-arm.sw-l #sw-park, body.sw-arm.sw-r #sw-skip { opacity: 1; transform: scale(1.05); }
+body.sw-arm.sw-l #sw-park { background: #dc0032; color: #fff; }
+body.sw-arm.sw-r #sw-skip { background: #1f2937; color: #fff; }
+.chk { display: flex; align-items: center; gap: 10px; font-weight: 600; min-height: 40px; }
+.chk input { width: 22px; height: 22px; accent-color: #dc0032; }
 
 </style>
 </head>
@@ -100,6 +114,8 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
   <button id="m-park" onclick="GM.park()">🗑 Odložit</button>
   <button id="m-skip" onclick="GM.skip()">⏭ Přeskočit</button>
 </nav>
+<div class="sw-hint" id="sw-skip">⏭ Přeskočit</div>
+<div class="sw-hint" id="sw-park">🗑 Odložit</div>
 <div id="m-toast"></div>
 <input type="file" id="m-file" accept=".zip,.json,application/zip,application/json" style="display:none;">
 <script>
@@ -497,7 +513,13 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
   const GM = window.GM = { cur: null, shown: PAGE, cand: null, undoStack: [], view: 'todo' };
 
   let toastT = null;
-  function say(m, ms) { const t = $('m-toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 2500); }
+  function say(m, ms, undo) {
+    const t = $('m-toast'); t.textContent = m; t.classList.toggle('act', !!undo);
+    if (undo) { const b = document.createElement('button'); b.textContent = '↶ Zpět'; b.onclick = () => { t.classList.remove('on'); GM.undo(); }; t.appendChild(b); }
+    t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || (undo ? 4000 : 2500));
+  }
+  GM.askNote = () => { try { return localStorage.getItem('gm_park_note') === '1'; } catch (e) { return false; } };
+  GM.setAskNote = on => { try { localStorage.setItem('gm_park_note', on ? '1' : '0'); } catch (e) { /* private mode */ } };
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   async function api(path, body) {
@@ -637,12 +659,13 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
     if (!r) { m.innerHTML = (GM.off.update ? offHtml() : '') + '<div class="empty"><div class="big">✔</div><p><b>Hotovo.</b> Všechny adresy jsou vyřešené, nebo odložené.</p>'
       + '<button class="pri" onclick="GM.tab(\'export\')">📤 Export výsledku</button></div>'; return; }
     const ed = r.Edit_Street || r.Edit_City || r.Edit_PostalCode, ctr = GM.center(r);
-    let h = (GM.off.update ? offHtml() : '') + '<div class="card addr">' + (r.Customer_Name ? '<div class="cust">' + esc(r.Customer_Name) + '</div>' : '')
+    let h = (GM.off.update ? offHtml() : '') + '<div id="m-sw"><div class="card addr">' + (r.Customer_Name ? '<div class="cust">' + esc(r.Customer_Name) + '</div>' : '')
       + '<div class="st">' + esc(r.Street || '—') + '</div><div class="ct">' + esc([r.PostalCode, r.City].filter(Boolean).join(' ')) + '</div>'
       + (ed ? '<div class="edit">✏ upraveno: ' + esc([r.Edit_Street, r.Edit_PostalCode, r.Edit_City].filter(Boolean).join(', ')) + '</div>' : '')
       + '<div class="meta"><span>ID ' + r.Address_ID + '</span>' + (r.Parcels != null ? '<span>📦 ' + r.Parcels + ' zás.</span>' : '')
       + '<span class="ctr">' + (ctr.src === 'courier' ? '🛵 střed: GPS kurýrů (' + ctr.n + ' sken' + (ctr.n === 1 ? '' : ctr.n < 5 ? 'y' : 'ů') + ')'
-        : ctr.src === 'orig' ? '📍 střed: původní poloha' : 'bez polohy — vzdálenost se nepočítá') + '</span>' + (r._skip ? '<span>⏭ přeskočená</span>' : '') + '</div></div>';
+        : ctr.src === 'orig' ? '📍 střed: původní poloha' : 'bez polohy — vzdálenost se nepočítá') + '</span>' + (r._skip ? '<span>⏭ přeskočená</span>' : '') + '</div>'
+      + '<div class="swh">← 🗑 odložit · táhněte kartu · přeskočit ⏭ →</div></div>';
     const c = GM.cand;
     if (c == null) h += '<div class="empty">Hledám kandidáty…</div>';
     else if (!c.length) h += '<div class="card empty">Žádné adresní místo RUIAN se shodou čísla v okolních PSČ.<br>Adresu přeskočte, nebo odložte pro řešení na PC.</div>';
@@ -650,9 +673,47 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
       h += '<h3 class="cap">Kandidáti RUIAN (' + c.length + ')</h3>' + c.slice(0, GM.shown).map(candHtml).join('');
       if (c.length > GM.shown) h += '<button class="more" onclick="GM.more()">Další ' + Math.min(PAGE, c.length - GM.shown) + ' z ' + (c.length - GM.shown) + '</button>';
     }
-    m.innerHTML = h;
+    m.innerHTML = h + '</div>';
+    swipeInit($('m-sw'));
     m.querySelectorAll('.cand').forEach(b => { b.onclick = () => GM.take(GM.cand[+b.dataset.i]); });
   }
+  const SW_DIST = 0.35, SW_START = 10, SW_FLICK = 0.5;
+  function swipeInit(el) {
+    if (!el) return;
+    let st = null, drag = false, dx = 0, justDragged = 0;
+    const hint = (side, arm) => {
+      document.body.classList.toggle('sw-l', side === 'l'); document.body.classList.toggle('sw-r', side === 'r');
+      document.body.classList.toggle('sw-arm', !!arm);
+    };
+    const back = () => { el.style.transition = 'transform .2s'; el.style.transform = ''; hint(null); drag = false; st = null; };
+    el.addEventListener('pointerdown', e => { if (!e.isPrimary || GM.swBusy) return; st = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId }; drag = false; dx = 0; el.style.transition = ''; });
+    el.addEventListener('pointermove', e => {
+      if (!st || e.pointerId !== st.id) return;
+      dx = e.clientX - st.x; const dy = e.clientY - st.y;
+      if (!drag) {
+        if (Math.abs(dx) > SW_START && Math.abs(dx) > 1.5 * Math.abs(dy)) { drag = true; try { el.setPointerCapture(st.id); } catch (x) { /* gone */ } }
+        else if (Math.abs(dy) > SW_START) { st = null; return; }
+        else return;
+      }
+      e.preventDefault();
+      el.style.transform = 'translateX(' + dx + 'px) rotate(' + (dx / 40) + 'deg)';
+      hint(dx < 0 ? 'l' : 'r', Math.abs(dx) > SW_DIST * el.offsetWidth);
+    });
+    const up = e => {
+      if (!st || e.pointerId !== st.id) return;
+      if (!drag) { st = null; return; }
+      justDragged = Date.now();
+      const v = Math.abs(dx) / Math.max(1, e.timeStamp - st.t), w = el.offsetWidth;
+      if (e.type === 'pointerup' && (Math.abs(dx) > SW_DIST * w || (Math.abs(dx) > 40 && v > SW_FLICK))) {
+        const left = dx < 0; GM.swBusy = true; st = null; drag = false;
+        el.style.transition = 'transform .18s ease-in'; el.style.transform = 'translateX(' + (left ? -1.3 : 1.3) * w + 'px) rotate(' + (left ? -12 : 12) + 'deg)';
+        setTimeout(async () => { hint(null); try { await (left ? GM.park() : GM.skip()); } finally { GM.swBusy = false; } if (el.isConnected) back(); }, 180);
+      } else back();
+    };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('click', e => { if (Date.now() - justDragged < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+
   function addrHtml(r) {
     return (r.Customer_Name ? '<div class="cust">' + esc(r.Customer_Name) + '</div>' : '')
       + '<div class="st" style="font-size:17px;">' + esc(r.Street || '—') + '</div><div class="ct" style="font-size:14px;">' + esc([r.PostalCode, r.City].filter(Boolean).join(' ')) + '</div>';
@@ -694,12 +755,15 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
       + (level ? ' ' + level + ' adres s 🏷 úrovní import nepřevezme.' : '') + '</p></div>'
       + '<div class="card ex"><button class="sec big" onclick="GM.backup()">💾 Záloha práce (JSON)</button>'
       + '<p class="n">Celá práce včetně balíčku a odložených adres v jednom souboru — pro jistotu, nebo k dokončení na PC (geocode_light.html) či v jiném telefonu.</p></div>'
+      + '<div class="card ex"><label class="chk"><input type="checkbox" id="m-asknote"' + (GM.askNote() ? ' checked' : '') + '> Ptát se na poznámku při odložení</label>'
+      + '<p class="n">Vypnuto = odložení bez okna (i tažením doleva); poznámku jde doplnit ✏ v záložce Odložené.</p></div>'
       + '<div class="card ex"><table>'
       + '<tr><td>Bez internetu</td><td>' + (GM.off.sw === 'ok' ? '✔ funguje' : GM.off.sw === 'none' ? '— jen z webu' : GM.off.sw === 'err' ? '⚠ nepovedlo se' : '…') + '</td></tr>'
       + '<tr><td>Data v telefonu</td><td>' + (GM.off.persist === 'yes' ? '✔ trvalá' : standalone() ? '✔ aplikace z plochy' : '⚠ může smazat Safari') + '</td></tr></table>'
       + offHtml().replace(/<div class="inst upd">.*?<\/div>/, '') + '</div>'
       + '<div class="card ex"><button class="sec big" onclick="GM.pick()">📂 Otevřít jiný balíček</button>'
       + '<p class="n">Job č. ' + esc(r.Run_ID) + (r.File_Name ? ' · ' + esc(r.File_Name) : '') + '</p></div>';
+    $('m-asknote').onchange = e => GM.setAskNote(e.target.checked);
   }
   const fileBase = () => { const r = GL.pack.run; return r.Project_ID != null ? 'geocode_projekt_' + r.Project_ID + '_beh_' + r.Run_ID : (r.Run_Src === 'MDS' ? 'geocode_mds_' : 'geocode_job_') + r.Run_ID; };
   const stamp = () => { const d = new Date(), z = v => String(v).padStart(2, '0'); return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes()); };
@@ -749,22 +813,22 @@ body:not(.t-todo) { padding-bottom: env(safe-area-inset-bottom); }
     snap(r);
     try { await api('pick', { addressId: r.Address_ID, kodadm: c.Kodadm, source: 'RUIAN_MAP' }); }
     catch (e) { GM.undoStack.pop(); return say(e.message, 6000); }
-    say('✔ ' + c.Street + ' ' + hno(c) + ', ' + c.City);
+    say('✔ ' + c.Street + ' ' + hno(c) + ', ' + c.City, 0, true);
     next();
   };
   GM.skip = function () {
     const r = GM.cur; if (!r) return;
     snap(r);
     r._skip = 1 + Math.max(0, ...GL.rows.map(x => x._skip || 0));
-    GL.dirty++; save(); next();
+    GL.dirty++; save(); say('⏭ Přeskočeno', 0, true); return next();
   };
   GM.park = async function () {
     const r = GM.cur; if (!r) return;
-    const note = prompt('🗑 Odložit adresu — poznámka (proč, co zkontrolovat na PC):', '');
-    if (note == null) return;
+    let note = '';
+    if (GM.askNote()) { note = prompt('🗑 Odložit adresu — poznámka (proč, co zkontrolovat na PC):', ''); if (note == null) return; }
     snap(r);
     try { await api('park', { ids: [r.Address_ID], note }); } catch (e) { GM.undoStack.pop(); return say(e.message, 6000); }
-    say('🗑 Odloženo'); next();
+    say('🗑 Odloženo', 0, true); return next();
   };
   GM.undo = function () {
     const u = GM.undoStack.pop(); if (!u) return;
