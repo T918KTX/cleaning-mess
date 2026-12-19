@@ -1324,7 +1324,7 @@ body.map { overflow: hidden; }
   function say(m, ms, undo) {
     const t = $('m-toast'); t.textContent = m; t.classList.toggle('act', !!undo);
     if (undo) { const b = document.createElement('button'); b.textContent = '↶ Zpět'; b.onclick = () => { t.classList.remove('on'); GM.undo(); }; t.appendChild(b); }
-    t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || (undo ? 4000 : 2500));
+    t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms || 2000);
   }
   GM.askNote = () => { try { return localStorage.getItem('gm_park_note') === '1'; } catch (e) { return false; } };
   GM.setAskNote = on => { try { localStorage.setItem('gm_park_note', on ? '1' : '0'); } catch (e) { /* private mode */ } };
@@ -1655,6 +1655,7 @@ body.map { overflow: hidden; }
     MV.map.attributionControl.setPrefix(false);
     MV.ly = L.layerGroup().addTo(MV.map);
     setTile(lsGet('gm_tile', 'osm'));
+    $('m-map').addEventListener('pointerdown', () => { $('m-toast').classList.remove('on'); }, true);
     $('m-map').addEventListener('pointerdown', () => { const p = MV.map._popup; MV.popDown = p && p.isOpen() ? Date.now() : 0; }, true);
     MV.map.on('click', e => { if (Date.now() - (MV.popDown || 0) < 800) return; setManual(e.latlng); });
     window.addEventListener('online', offNote); window.addEventListener('offline', offNote);
