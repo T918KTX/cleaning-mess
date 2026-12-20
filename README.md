@@ -8,3 +8,5 @@ Stránka neobsahuje žádná data: balíček (ZIP) se otevírá jen v telefonu u
 Mapa: otevře se na středu adresy (GPS kurýrů > původní poloha > 1. kandidát), ⌖ = zpět na střed.
 
 Mapa: 🔍 hledání ulice / místa (balíček offline, OpenStreetMap Nominatim po potvrzení).
+
+Historie: 🕘 joby otevřené v telefonu (obnovení, upozornění na už exportovaný CSV výsledek).
