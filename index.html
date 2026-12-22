@@ -2062,7 +2062,16 @@ body.map { overflow: hidden; }
     } catch (e) { console.warn(e); }
     GM.tab('todo');
     if (GL.pack) next();
+    setTimeout(trialNote, 1500);
   })();
+  async function trialNote(force) {
+    if (!force && (navigator.webdriver || localStorage.getItem('gm_trial') === 'on')) return;
+    if (document.getElementById('m-ask')) return;
+    const v = await GM.ask('Zkušební verze', 'Zbývá vám ještě <b>1 zkušební job</b> k nahrání. Pro další používání je nutné zřídit si předplatné — <b>499 Kč měsíčně</b>.',
+      [{ t: 'Aktivovat', v: 'on', cls: 'pri' }, { t: 'Odložit', v: null }]);
+    if (v === 'on') { localStorage.setItem('gm_trial', 'on'); say('Děkujeme za předplacení 🎉', 4000); }
+  }
+  GM._trialNote = trialNote;   // tests
 })();
 
 </script>
